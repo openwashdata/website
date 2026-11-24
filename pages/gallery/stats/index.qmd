@@ -1,6 +1,142 @@
 ---
 title: "Stats"
+execute:
+  echo: false
+  warning: false
 ---
+
+```{r}
+library(DT)
+library(dplyr)
+library(ggplot2)
+```
+
+```{r}
+# Usage counts per published data package, collected once a week by the
+# owdata harvest. OWD_BASE points a local render at a folder with the same
+# files. The page still renders when the files cannot be read.
+owd_base <- Sys.getenv(
+  "OWD_BASE",
+  "https://raw.githubusercontent.com/openwashdata/owdata/main/inst/extdata/"
+)
+read_usage <- function(file) {
+  tryCatch(
+    readr::read_csv(paste0(owd_base, file), show_col_types = FALSE),
+    error = function(e) NULL
+  )
+}
+usage <- read_usage("owd_stats.csv")
+history <- read_usage("owd_stats_history.csv")
+packages <- read_usage("owd_packages.csv")
+has_usage <- !is.null(usage) && nrow(usage) > 0 && !is.null(packages)
+has_site <- has_usage && any(!is.na(usage$site_visitors))
+
+total <- function(col) format(sum(usage[[col]], na.rm = TRUE), big.mark = ",")
+```
+
+## Use of the data packages
+
+```{r}
+#| output: asis
+if (has_usage) {
+  cat(
+    "The ", nrow(usage), " published data packages together, as of ",
+    format(max(usage$retrieved_on, na.rm = TRUE), "%d %B %Y"), ":\n\n",
+    "- **", total("zenodo_unique_views"), "** views of their records on Zenodo\n",
+    "- **", total("zenodo_unique_downloads"), "** downloads from Zenodo\n",
+    if (has_site) {
+      paste0("- **", total("site_visitors"), "** visitors to their websites\n")
+    },
+    "\n",
+    "The Zenodo numbers are unique views and downloads of a record over all ",
+    "its versions, as Zenodo counts them.",
+    if (has_site) {
+      paste0(
+        " The website numbers are visitors and pageviews of a package's own ",
+        "website, counted by Plausible Analytics since that website first ",
+        "carried the tracking script, which differs between packages."
+      )
+    },
+    " The sources count different things, so the columns stand side by side ",
+    "and are not added up.\n",
+    sep = ""
+  )
+} else {
+  cat("The usage numbers of the data packages are not available at the moment.\n")
+}
+```
+
+```{r}
+#| eval: !expr has_usage
+link <- function(text, href) {
+  paste0('<a href="', href, '">', text, '</a>')
+}
+
+tbl <- usage |>
+  left_join(select(packages, pkg_name, url_docs), by = "pkg_name") |>
+  arrange(desc(zenodo_unique_views), pkg_name) |>
+  mutate(Package = link(pkg_name, url_docs)) |>
+  select(
+    Package,
+    `Zenodo views` = zenodo_unique_views,
+    `Zenodo downloads` = zenodo_unique_downloads,
+    `Website visitors` = site_visitors,
+    `Website pageviews` = site_pageviews
+  )
+if (!has_site) {
+  tbl <- select(tbl, -`Website visitors`, -`Website pageviews`)
+}
+
+datatable(
+  tbl,
+  escape = FALSE,
+  rownames = FALSE,
+  # A fixed id keeps the render reproducible (openwashdata/website#157).
+  elementId = "data-usage",
+  class = "compact stripe hover",
+  options = list(
+    pageLength = 10,
+    lengthMenu = c(10, 25, 50, 100),
+    order = list(),
+    columnDefs = list(list(targets = seq_len(ncol(tbl) - 1), className = "dt-right"))
+  )
+)
+```
+
+```{r}
+# Change over time needs a few harvests; the sources return totals only.
+weeks <- if (is.null(history)) 0 else length(unique(history$retrieved_on))
+has_trend <- has_usage && weeks >= 4
+```
+
+```{r}
+#| eval: !expr has_trend
+#| fig-alt: "Line chart of the total unique views and downloads on Zenodo over all published data packages, one point per weekly harvest."
+#| fig-height: 3.5
+history |>
+  group_by(retrieved_on) |>
+  summarise(
+    Views = sum(zenodo_unique_views, na.rm = TRUE),
+    Downloads = sum(zenodo_unique_downloads, na.rm = TRUE)
+  ) |>
+  tidyr::pivot_longer(c(Views, Downloads), names_to = "count", values_to = "n") |>
+  ggplot(aes(x = retrieved_on, y = n, colour = count)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_colour_manual(
+    values = c(Views = "#5b195b", Downloads = "#c8a3c8"),
+    breaks = c("Views", "Downloads")
+  ) +
+  scale_y_continuous(labels = scales::label_comma(), limits = c(0, NA)) +
+  labs(
+    title = "Zenodo views and downloads, all published data packages",
+    x = NULL, y = NULL, colour = NULL
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "top", panel.grid.minor = element_blank())
+```
+
+## Visits to this website
 
 When you visit our website, we track your pageviews. To do this we use the service of [Plausible Analytics](https://plausible.io/), who provide [privacy focused web analytics](https://plausible.io/privacy-focused-web-analytics) without using cookies or collecting any personal data or personally identifiable information (PII).
 
