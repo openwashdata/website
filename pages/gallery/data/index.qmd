@@ -19,22 +19,9 @@ library(dplyr)
 # The catalogue comes from the owdata harvest, which reads every repository in
 # the organisation once a week. Until washr 1.1.0 this page read a Google Sheet
 # that nothing writes to any more (openwashdata/owdata#11).
-# OWD_BASE points a local render at a folder with the same files.
-owd_base <- Sys.getenv(
-  "OWD_BASE",
-  "https://raw.githubusercontent.com/openwashdata/owdata/main/inst/extdata/"
-)
+owd_base <- "https://raw.githubusercontent.com/openwashdata/owdata/main/inst/extdata/"
 
 packages <- readr::read_csv(paste0(owd_base, "owd_packages.csv"), show_col_types = FALSE)
-
-# Views and downloads of each Zenodo deposit, counted by the same harvest.
-# The page still renders when the file cannot be read; the two columns are
-# then left out.
-usage <- tryCatch(
-  readr::read_csv(paste0(owd_base, "owd_stats.csv"), show_col_types = FALSE),
-  error = function(e) NULL
-)
-has_usage <- !is.null(usage) && nrow(usage) > 0
 ```
 
 ## Data
@@ -56,29 +43,14 @@ link <- function(text, href) {
 }
 
 tbl <- packages |>
-  arrange(pkg_name) |>
   mutate(
     Package = link(pkg_name, url_docs),
     Description = description,
-    Datasets = n_datasets,
     DOI = ifelse(is.na(doi), "", link("DOI", paste0("https://doi.org/", doi))),
     Updated = format(date, "%Y-%m-%d")
-  )
-
-shown <- c("Package", "Description", "Datasets", "DOI", "Updated")
-if (has_usage) {
-  tbl <- tbl |>
-    left_join(
-      usage |>
-        select(pkg_name, Views = zenodo_unique_views, Downloads = zenodo_unique_downloads),
-      by = "pkg_name"
-    )
-  shown <- c("Package", "Description", "Datasets", "Views", "Downloads", "DOI", "Updated")
-}
-tbl <- tbl[, shown]
-
-# Column positions for the table options, counted from 0.
-at <- function(cols) match(cols, shown) - 1
+  ) |>
+  select(Package, Description, Datasets = n_datasets, DOI, Updated) |>
+  arrange(Package)
 
 datatable(
   tbl,
@@ -109,8 +81,8 @@ datatable(
           "}"
         )
       ),
-      list(targets = at(setdiff(shown, c("Package", "Description", "Updated"))), className = "dt-center"),
-      list(targets = at("Updated"), className = "dt-nowrap")
+      list(targets = c(2, 3), className = "dt-center"),
+      list(targets = 4, className = "dt-nowrap")
     )
   )
 )
@@ -123,16 +95,7 @@ cat(
   "\n*Catalogue harvested from the openwashdata organisation by ",
   "[owdata](https://github.com/openwashdata/owdata). ",
   "Most recent package update: ",
-  format(max(packages$date, na.rm = TRUE), "%d %B %Y"), ".",
-  if (has_usage) {
-    paste0(
-      " Views and downloads are the unique counts of the Zenodo deposit over ",
-      "all its versions, retrieved on ",
-      format(max(usage$retrieved_on, na.rm = TRUE), "%d %B %Y"),
-      ". More on the [stats page](/pages/gallery/stats/index.qmd)."
-    )
-  },
-  "*\n",
+  format(max(packages$date, na.rm = TRUE), "%d %B %Y"), ".*\n",
   sep = ""
 )
 ```

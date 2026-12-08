@@ -10,10 +10,6 @@
 # after the owdata harvest, which is Monday 03:00 UTC, and opens a pull
 # request rather than pushing, so a catalogue change is reviewed like any
 # other change to the site.
-#
-# Since the harvest also counts views and downloads, the data page and
-# the stats page change every week, and so this job opens a pull request
-# every week.
 
 name: refresh-catalogue
 
@@ -47,8 +43,6 @@ jobs:
             any::dplyr
             any::tidyr
             any::DT
-            any::ggplot2
-            any::scales
             any::here
             any::rmarkdown
             any::pak
@@ -62,13 +56,12 @@ jobs:
             Rscript -e "pak::pak(paste0('openwashdata/', '$pkg'))"
           fi
 
-      # Only the four pages that read the catalogue or its usage counts. Rendering the whole
+      # Only the three pages that read the catalogue. Rendering the whole
       # site would need every data package the blog and gallery load.
       - name: Render the catalogue pages
         run: |
           quarto render pages/gallery/data/index.qmd --to html
           quarto render pages/gallery/variables/index.qmd --to html
-          quarto render pages/gallery/stats/index.qmd --to html
           quarto render index.qmd --to html
 
       - name: Open a pull request when the catalogue changed
@@ -80,7 +73,6 @@ jobs:
             _freeze/index/**
             _freeze/pages/gallery/data/**
             _freeze/pages/gallery/variables/**
-            _freeze/pages/gallery/stats/**
           commit-message: "chore: refresh the data catalogue from the owdata harvest"
           title: "Refresh the data catalogue"
           body: |
