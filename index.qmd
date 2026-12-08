@@ -113,83 +113,60 @@ partners <- lapply(partner_files, function(f) {
 
 ::: {.owd-dotm}
 ::: {.owd-dotm-text}
-**gwinfraassess** holds an assessment of 123 groundwater monitoring wells in Malawi by BASEflow Malawi in 2022 and 2023. Field teams recorded the condition of each well, its water level logger, the measuring equipment and what the well needs to keep working. Every well but one has an improvement plan, and the action named most often is a trained person to read the gauge (76 wells), ahead of a manual dipper (74 wells).
+**guluswm** holds the field data of a household solid waste study in Gulu City in northern Uganda, published by Ivan Feni, Charles B. Niwagaba and their co-authors. In September 2026 the field team interviewed 424 households in six areas of the city about how they store and dispose of their waste, the collection service, and what they pay or would pay for it. Burning is the disposal method named most often, by 167 of the 422 households that answered, ahead of collection by a service provider with 105.
 
-[Open gwinfraassess](https://openwashdata.github.io/gwinfraassess){.owd-more}
+[Open guluswm](https://openwashdata.github.io/guluswm){.owd-more}
 :::
 
 ::: {.owd-dotm-chart}
 
-<p class="owd-chart-title">The most common fix is a person</p>
-<p class="owd-chart-note">Share of the 122 wells with an improvement plan that need each action, coloured by kind of action. <span class="owd-chart-hint">Hover over a bar for the number of wells.</span></p>
+<p class="owd-chart-title">Burning is the disposal method named most often</p>
+<p class="owd-chart-note">Number of the 422 households in Gulu City that named each disposal method. A household can name more than one. <span class="owd-chart-hint">Hover over a bar for the share of households.</span></p>
 
 ```{r}
 #| label: dataset-of-the-month-data
 #| echo: false
-# pak::pak("openwashdata/gwinfraassess")
-library(gwinfraassess)
+# pak::pak("openwashdata/guluswm")
+library(guluswm)
 library(dplyr)
 library(tidyr)
 
-action_groups <- c(
-  "Identify and training gauge reader" = "People",
-  "Provide manual dipper" = "Equipment",
-  "Replacement of the level logger" = "Equipment",
-  "Installation of a new logger" = "Equipment",
-  "Replace barologger" = "Equipment",
-  "Rehabilitation of the civil works" = "Structure",
-  "Replace end cap" = "Structure",
-  "Replacement of the cover and hinges" = "Structure",
-  "Welding on the existing hinges" = "Structure",
-  "Replace and weld the hinges" = "Structure",
-  "Redevelop the monitoring well" = "Structure",
-  "Replace the well" = "Replace or retire",
-  "Discard monitoring well" = "Replace or retire",
-  "Discard as monitoring well and donate to the community" = "Replace or retire"
+method_labels <- c(
+  "Burning" = "Burning",
+  "Collected by service provider" = "Collected by a service provider",
+  "Backyard dumping" = "Backyard dumping",
+  "Taken to collection point/skip" = "Taken to a collection point or skip",
+  "Rubbish pit" = "Rubbish pit",
+  "Roadside dumping" = "Roadside dumping"
 )
 
-action_labels <- c(
-  "Identify and training gauge reader" = "Find and train a gauge reader",
-  "Provide manual dipper" = "Provide a manual dipper",
-  "Replacement of the level logger" = "Replace the level logger",
-  "Installation of a new logger" = "Install a new logger",
-  "Replace barologger" = "Replace the barologger",
-  "Rehabilitation of the civil works" = "Repair the civil works",
-  "Replace end cap" = "Replace the end cap",
-  "Replacement of the cover and hinges" = "Replace cover and hinges",
-  "Welding on the existing hinges" = "Weld the existing hinges",
-  "Replace and weld the hinges" = "Replace and weld the hinges",
-  "Redevelop the monitoring well" = "Redevelop the well",
-  "Replace the well" = "Replace the well",
-  "Discard monitoring well" = "Discard the well",
-  "Discard as monitoring well and donate to the community" = "Discard, give to community"
-)
+answered <- guluswm_survey |>
+  filter(!is.na(disposal_method))
 
-wells <- gwinfraassess |>
-  mutate(well = row_number()) |>
-  filter(!is.na(improvement_plan))
+n_answered <- nrow(answered)
 
-n_plans <- nrow(wells)
-
-actions <- wells |>
-  separate_longer_delim(improvement_plan, ",") |>
-  mutate(action = gsub("\\s+", " ", trimws(improvement_plan))) |>
-  filter(action %in% names(action_groups)) |>
-  distinct(well, action) |>
-  count(action, name = "n") |>
+# A household can name more than one method, so the shares add up to
+# more than 100.
+methods <- answered |>
+  separate_longer_delim(disposal_method, "; ") |>
+  distinct(household_id, disposal_method) |>
+  mutate(label = if_else(disposal_method %in% names(method_labels),
+    unname(method_labels[disposal_method]), "Other methods")) |>
+  distinct(household_id, label) |>
+  count(label, name = "n") |>
   mutate(
-    group = unname(action_groups[action]),
-    label = unname(action_labels[action]),
-    share = round(100 * n / n_plans)
+    group = if_else(grepl("Collected|collection point", label),
+      "Collection", "No collection"),
+    share = round(100 * n / n_answered)
   ) |>
-  arrange(desc(n))
+  arrange(label == "Other methods", desc(n))
 
-ojs_define(actions_data = actions, n_plans = n_plans)
+ojs_define(methods_data = methods, n_answered = n_answered)
 ```
 
 ```{ojs}
 //| echo: false
-actions = transpose(actions_data)
+methods = transpose(methods_data)
 
 // width of the chart column, so the text keeps its size on every screen
 chartWidth = Generators.observe((notify) => {
@@ -201,35 +178,37 @@ chartWidth = Generators.observe((notify) => {
   return () => observer.disconnect();
 })
 
-// chart-1, chart-3, chart-2 and a neutral grey from openwashdata/brand
-palette = ["#8a3a8a", "#CF9E40", "#b04208", "#b9b9b9"]
+// chart-1 and a neutral grey from openwashdata/brand
+palette = ["#8a3a8a", "#b9b9b9"]
 
 Plot.plot({
   width: chartWidth,
-  height: 400,
-  marginLeft: chartWidth < 420 ? 170 : 200,
+  height: 300,
+  marginLeft: chartWidth < 420 ? 150 : 230,
   marginRight: 36,
   marginTop: 4,
   marginBottom: 36,
   style: {fontFamily: "Atkinson Hyperlegible Next, sans-serif", fontSize: 13, background: "transparent"},
-  ariaLabel: "Bar chart of improvement actions recommended for groundwater monitoring wells in Malawi",
-  ariaDescription: "62 percent of wells need a trained gauge reader, 61 percent a manual dipper, 46 percent a replaced level logger and 42 percent repaired civil works.",
-  x: {label: "% of wells", labelAnchor: "center", domain: [0, 70], grid: true, ticks: 4},
-  y: {label: null, domain: actions.map((d) => d.label)},
+  ariaLabel: "Bar chart of the waste disposal methods named by households in Gulu City, Uganda",
+  ariaDescription: methods.map((d) => `${d.label}: ${d.n} of ${n_answered} households`).join(". ") + ".",
+  x: {label: "Number of households", labelAnchor: "center", domain: [0, 185], grid: true, ticks: 4},
+  y: {axis: null, domain: methods.map((d) => d.label)},
   color: {
-    domain: ["People", "Equipment", "Structure", "Replace or retire"],
+    domain: ["Collection", "No collection"],
     range: palette,
     legend: true
   },
   marks: [
-    Plot.barX(actions, {
+    // long labels break into two lines on a narrow screen
+    Plot.axisY({label: null, lineWidth: chartWidth < 420 ? 10 : 20}),
+    Plot.barX(methods, {
       y: "label",
-      x: "share",
+      x: "n",
       fill: "group",
       tip: true,
-      title: (d) => `${d.label}\n${d.n} of ${n_plans} wells (${d.share}%)\n${d.group}`
+      title: (d) => `${d.label}\n${d.n} of ${n_answered} households (${d.share}%)\n${d.group}`
     }),
-    Plot.text(actions, {y: "label", x: "share", text: (d) => `${d.share}%`, textAnchor: "start", dx: 4, fill: "#1e1e1e"}),
+    Plot.text(methods, {y: "label", x: "n", text: (d) => `${d.n}`, textAnchor: "start", dx: 4, fill: "#1e1e1e"}),
     Plot.ruleX([0])
   ]
 })
